@@ -1,7 +1,9 @@
 package top.yogiczy.mytv.ui.screens.leanback.panel
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,13 +16,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import kotlinx.coroutines.delay
 import top.yogiczy.mytv.data.utils.Constants
 import top.yogiczy.mytv.ui.rememberLeanbackChildPadding
 import top.yogiczy.mytv.ui.theme.LeanbackTheme
 import top.yogiczy.mytv.ui.utils.SP
+import top.yogiczy.mytv.ui.utils.handleLeanbackKeyEvents
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -28,6 +35,9 @@ import java.util.Locale
 fun LeanbackPanelDateTimeScreen(
     modifier: Modifier = Modifier,
     showModeProvider: () -> SP.UiTimeShowMode = { SP.UiTimeShowMode.HIDDEN },
+    availableSourceCountProvider: () -> Int = { 0 },
+    onShowSourceSwitch: () -> Unit = {},
+    showSourceSwitchButtonProvider: () -> Boolean = { false },
 ) {
     val childPadding = rememberLeanbackChildPadding()
 
@@ -61,20 +71,57 @@ fun LeanbackPanelDateTimeScreen(
         }
     }
 
+    val showSourceButton = showSourceSwitchButtonProvider() && availableSourceCountProvider() > 1
+
     Box(modifier = modifier.fillMaxSize()) {
-        if (visible) {
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.titleLarge,
+        if (visible || showSourceButton) {
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = childPadding.top, end = childPadding.end)
-                    .background(
-                        color = MaterialTheme.colorScheme.surface.copy(0.8f),
-                        shape = MaterialTheme.shapes.small,
+                    .padding(top = childPadding.top, end = childPadding.end),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // 切换源按钮（仅在频道面板显示且有多个源时显示）
+                if (showSourceButton) {
+                    val focusRequester = remember { FocusRequester() }
+
+                    Surface(
+                        onClick = onShowSourceSwitch,
+                        modifier = Modifier.focusRequester(focusRequester)
+                            .handleLeanbackKeyEvents(
+                                onSelect = {
+                                    focusRequester.requestFocus()
+                                    onShowSourceSwitch()
+                                },
+                            ),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surface.copy(0.8f),
+                            focusedContainerColor = MaterialTheme.colorScheme.primary.copy(0.9f),
+                        ),
+                        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
+                    ) {
+                        Text(
+                            text = "切换源(${availableSourceCountProvider()})",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                // 时间显示
+                if (visible) {
+                    Text(
+                        text = timeText,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier
+                            .background(
+                                color = MaterialTheme.colorScheme.surface.copy(0.8f),
+                                shape = MaterialTheme.shapes.small,
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+                }
+            }
         }
     }
 }

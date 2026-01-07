@@ -65,6 +65,9 @@ fun LeanbackClassicPanelScreen(
     onIptvSelected: (Iptv) -> Unit = {},
     onIptvFavoriteToggle: (Iptv) -> Unit = {},
     onClose: () -> Unit = {},
+    showSourceSwitchButtonProvider: () -> Boolean = { false },
+    availableSourceCountProvider: () -> Int = { 0 },
+    onShowSourceSwitch: () -> Unit = {},
     autoCloseState: PanelAutoCloseState = rememberPanelAutoCloseState(
         timeout = Constants.UI_SCREEN_AUTO_CLOSE_DELAY,
         onTimeout = onClose,

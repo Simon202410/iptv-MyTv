@@ -6,8 +6,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -36,6 +40,7 @@ import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelChannelNoSelectSc
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelDateTimeScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelTempScreen
+import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackSourceSwitchDialog
 import top.yogiczy.mytv.ui.screens.leanback.panel.rememberLeanbackPanelChannelNoSelectState
 import top.yogiczy.mytv.ui.screens.leanback.quickpanel.LeanbackQuickPanelScreen
 import top.yogiczy.mytv.ui.screens.leanback.settings.LeanbackSettingsScreen
@@ -55,6 +60,7 @@ fun LeanbackMainContent(
     iptvGroupList: IptvGroupList = IptvGroupList(),
     epgList: EpgList = EpgList(),
     settingsViewModel: LeanbackSettingsViewModel = viewModel(),
+    mainViewModel: top.yogiczy.mytv.ui.screens.leanback.main.LeanbackMainViewModel = viewModel(),
 ) {
     val configuration = LocalConfiguration.current
     val coroutineScope = rememberCoroutineScope()
@@ -86,6 +92,10 @@ fun LeanbackMainContent(
     )
 
     val focusRequester = remember { FocusRequester() }
+    var showSourceSwitchDialog by remember { mutableStateOf(false) }
+    val availableSourceUrls by mainViewModel.availableSourceUrls.collectAsState()
+    val currentSourceUrl by mainViewModel.currentSourceUrl.collectAsState()
+
     LaunchedEffect(Unit) {
         // 防止切换到其他界面时焦点丢失
         // TODO 换一个更好的解决方案
@@ -188,12 +198,15 @@ fun LeanbackMainContent(
             LeanbackVisible({
                 !mainContentState.isTempPanelVisible
                         && !mainContentState.isSettingsVisible
-                        && !mainContentState.isPanelVisible
                         && !mainContentState.isQuickPanelVisible
                         && panelChannelNoSelectState.channelNo.isEmpty()
+                        && !mainContentState.isPanelVisible
             }) {
                 LeanbackPanelDateTimeScreen(
-                    showModeProvider = { settingsViewModel.uiTimeShowMode }
+                    showModeProvider = { settingsViewModel.uiTimeShowMode },
+                    availableSourceCountProvider = { 0 },
+                    onShowSourceSwitch = { },
+                    showSourceSwitchButtonProvider = { false }
                 )
             }
 
@@ -243,6 +256,9 @@ fun LeanbackMainContent(
                         settingsViewModel.iptvChannelFavoriteListVisible = it
                     },
                     onClose = { mainContentState.isPanelVisible = false },
+                    showSourceSwitchButtonProvider = { true },
+                    availableSourceCountProvider = { availableSourceUrls.size },
+                    onShowSourceSwitch = { showSourceSwitchDialog = true },
                 )
             }
 
@@ -270,7 +286,10 @@ fun LeanbackMainContent(
                         settingsViewModel.iptvChannelFavoriteListVisible = it
                     },
                     onClose = { mainContentState.isPanelVisible = false },
-                    iptvFavoriteEnableProvider = { settingsViewModel.iptvChannelFavoriteEnable }
+                    iptvFavoriteEnableProvider = { settingsViewModel.iptvChannelFavoriteEnable },
+                    showSourceSwitchButtonProvider = { true },
+                    availableSourceCountProvider = { availableSourceUrls.size },
+                    onShowSourceSwitch = { showSourceSwitchDialog = true },
                 )
             }
         }
@@ -304,6 +323,19 @@ fun LeanbackMainContent(
                 onClose = { mainContentState.isQuickPanelVisible = false },
             )
         }
+
+        // 源切换对话框
+        LeanbackSourceSwitchDialog(
+            showDialogProvider = { showSourceSwitchDialog },
+            onDismissRequest = { showSourceSwitchDialog = false },
+            sourceUrlsProvider = { availableSourceUrls },
+            currentSourceUrlProvider = { currentSourceUrl },
+            onSourceSelected = { sourceUrl ->
+                showSourceSwitchDialog = false
+                mainViewModel.switchToSourceUrl(sourceUrl)
+                LeanbackToastState.I.showToast("正在切换直播源...")
+            }
+        )
 
         LeanbackVisible({ mainContentState.isSettingsVisible }) {
             LeanbackSettingsScreen()

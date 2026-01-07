@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,10 +21,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import top.yogiczy.mytv.data.entities.EpgList
@@ -44,6 +49,7 @@ import top.yogiczy.mytv.ui.screens.leanback.panel.components.LeanbackPanelPlayer
 import top.yogiczy.mytv.ui.screens.leanback.toast.LeanbackToastState
 import top.yogiczy.mytv.ui.screens.leanback.video.player.LeanbackVideoPlayer
 import top.yogiczy.mytv.ui.theme.LeanbackTheme
+import top.yogiczy.mytv.ui.utils.handleLeanbackKeyEvents
 
 @Composable
 fun LeanbackPanelScreen(
@@ -61,6 +67,9 @@ fun LeanbackPanelScreen(
     onIptvSelected: (Iptv) -> Unit = {},
     onIptvFavoriteToggle: (Iptv) -> Unit = {},
     onClose: () -> Unit = {},
+    showSourceSwitchButtonProvider: () -> Boolean = { false },
+    availableSourceCountProvider: () -> Int = { 0 },
+    onShowSourceSwitch: () -> Unit = {},
     autoCloseState: PanelAutoCloseState = rememberPanelAutoCloseState(
         timeout = Constants.UI_SCREEN_AUTO_CLOSE_DELAY,
         onTimeout = onClose,
@@ -80,7 +89,10 @@ fun LeanbackPanelScreen(
             channelNoProvider = {
                 (iptvGroupListProvider().iptvIdx(currentIptvProvider()) + 1).toString()
                     .padStart(2, '0')
-            }
+            },
+            showSourceSwitchButtonProvider = showSourceSwitchButtonProvider,
+            availableSourceCountProvider = availableSourceCountProvider,
+            onShowSourceSwitch = onShowSourceSwitch,
         )
 
         LeanbackPanelScreenBottom(
@@ -105,6 +117,9 @@ fun LeanbackPanelScreen(
 fun LeanbackPanelScreenTopRight(
     modifier: Modifier = Modifier,
     channelNoProvider: () -> String = { "" },
+    showSourceSwitchButtonProvider: () -> Boolean = { false },
+    availableSourceCountProvider: () -> Int = { 0 },
+    onShowSourceSwitch: () -> Unit = {},
 ) {
     val childPadding = rememberLeanbackChildPadding()
 
@@ -116,7 +131,44 @@ fun LeanbackPanelScreenTopRight(
         Row(
             modifier = Modifier.align(Alignment.TopEnd),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // 切换源按钮（仅在有多个源时显示）
+            if (showSourceSwitchButtonProvider() && availableSourceCountProvider() > 1) {
+                val focusRequester = remember { FocusRequester() }
+
+                Surface(
+                    onClick = onShowSourceSwitch,
+                    modifier = Modifier.focusRequester(focusRequester)
+                        .handleLeanbackKeyEvents(
+                            onSelect = {
+                                focusRequester.requestFocus()
+                                onShowSourceSwitch()
+                            },
+                        ),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surface.copy(0.8f),
+                        focusedContainerColor = MaterialTheme.colorScheme.primary.copy(0.9f),
+                    ),
+                    shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
+                ) {
+                    Text(
+                        text = "切换源(${availableSourceCountProvider()})",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+
+                Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Spacer(
+                        modifier = Modifier
+                            .background(Color.White)
+                            .width(2.dp)
+                            .height(30.dp),
+                    )
+                }
+            }
+
             LeanbackPanelChannelNo(channelNoProvider = channelNoProvider)
 
             Box(modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -207,7 +259,7 @@ fun LeanbackPanelScreenBottomIptvList(
     val iptvFavoriteEnable = iptvFavoriteEnableProvider()
     var favoriteListVisible by remember { mutableStateOf(iptvFavoriteListVisibleProvider()) }
 
-    Box(modifier = modifier.height(150.dp)) {
+    Box(modifier = modifier.height(300.dp)) {
         if (favoriteListVisible)
             LeanbackPanelIptvFavoriteList(
                 iptvListProvider = {

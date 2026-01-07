@@ -28,11 +28,81 @@ class LeanbackMainViewModel : ViewModel() {
     private val _uiState = MutableStateFlow<LeanbackMainUiState>(LeanbackMainUiState.Loading())
     val uiState: StateFlow<LeanbackMainUiState> = _uiState.asStateFlow()
 
+    // 当前配置的直播源URL（可能是单个源或源列表）
+    private val _configuredSourceUrl = MutableStateFlow(SP.iptvSourceUrl)
+    val configuredSourceUrl: StateFlow<String> = _configuredSourceUrl.asStateFlow()
+
+    // 当前配置的源URL对应的所有源列表
+    private val _availableSourceUrls = MutableStateFlow<List<String>>(emptyList())
+    val availableSourceUrls: StateFlow<List<String>> = _availableSourceUrls.asStateFlow()
+
+    // 当前正在使用的源URL（从源列表中选择的某一个）
+    private val _currentSourceUrl = MutableStateFlow(SP.iptvSourceUrl)
+    val currentSourceUrl: StateFlow<String> = _currentSourceUrl.asStateFlow()
+
     init {
         viewModelScope.launch {
+            refreshAvailableSourceUrls()
             refreshIptv()
             refreshEpg()
         }
+    }
+
+    /**
+     * 刷新可用的源列表
+     */
+    private suspend fun refreshAvailableSourceUrls() {
+        _configuredSourceUrl.value = SP.iptvSourceUrl
+        _availableSourceUrls.value = iptvRepository.getSourceUrlList(SP.iptvSourceUrl)
+
+        // 如果当前使用的源不在列表中，使用第一个
+        if (_currentSourceUrl.value !in _availableSourceUrls.value && _availableSourceUrls.value.isNotEmpty()) {
+            _currentSourceUrl.value = _availableSourceUrls.value.first()
+        }
+    }
+
+    /**
+     * 切换到指定的源URL
+     */
+    fun switchToSourceUrl(sourceUrl: String) {
+        if (sourceUrl !in _availableSourceUrls.value) return
+
+        viewModelScope.launch {
+            _currentSourceUrl.value = sourceUrl
+            refreshIptvFromCurrentSource()
+            refreshEpg()
+        }
+    }
+
+    /**
+     * 从当前选择的源刷新频道列表
+     */
+    private suspend fun refreshIptvFromCurrentSource() {
+        flow {
+            emit(
+                iptvRepository.getIptvGroupList(
+                    sourceUrl = _currentSourceUrl.value,
+                    cacheTime = 0, // 切换源时不使用缓存，强制刷新
+                    simplify = SP.iptvSourceSimplify,
+                )
+            )
+        }
+            .retryWhen { _, attempt ->
+                if (attempt >= Constants.HTTP_RETRY_COUNT) return@retryWhen false
+
+                _uiState.value =
+                    LeanbackMainUiState.Loading("获取远程直播源(${attempt + 1}/${Constants.HTTP_RETRY_COUNT})...")
+                delay(Constants.HTTP_RETRY_INTERVAL)
+                true
+            }
+            .catch {
+                _uiState.value = LeanbackMainUiState.Error(it.message)
+            }
+            .map {
+                _uiState.value = LeanbackMainUiState.Ready(iptvGroupList = it)
+                it
+            }
+            .collect()
     }
 
     private suspend fun refreshIptv() {
